@@ -1,0 +1,275 @@
+<?xml version="1.0" encoding="utf-8"?>
+<modification>
+    <n>GTM DataLayer - Quickcheckout</n>
+    <code>gtm_datalayer_quickcheckout</code>
+    <version>1.0.0</version>
+    <author>Elvis Sedić</author>
+    <link></link>
+
+    <!-- ============================================================
+         view_cart — cart page
+         ============================================================ -->
+    <file path="catalog/controller/extension/quickcheckout/cart.php">
+        <operation>
+            <search><![CDATA[$this->response->setOutput($this->load->view('checkout/cart', $data));]]></search>
+            <add position="before"><![CDATA[
+            // GTM DataLayer - view_cart
+            $this->load->model('catalog/product');
+            $this->load->model('catalog/category');
+            $gtm_cart_items = array();
+            $gtm_cart_value = 0;
+            $gtm_idx = 0;
+            foreach ($this->cart->getProducts() as $cart_product) {
+                $gtm_p    = $this->model_catalog_product->getProduct($cart_product['product_id']);
+                $gtm_cats = array('', '', '', '', '');
+                $p_cats   = $this->model_catalog_product->getCategories($cart_product['product_id']);
+                foreach ($p_cats as $ci => $cat) {
+                    if ($ci < 5) {
+                        $cat_info = $this->model_catalog_category->getCategory($cat['category_id']);
+                        $gtm_cats[$ci] = $cat_info ? html_entity_decode($cat_info['name'], ENT_QUOTES, 'UTF-8') : '';
+                    }
+                }
+                $net_price       = round($cart_product['price'], 2);
+                $gtm_cart_value += $net_price * $cart_product['quantity'];
+                $gtm_cart_items[] = array(
+                    'google_business_vertical' => 'retail',
+                    'affiliation'              => html_entity_decode($this->config->get('config_name'), ENT_QUOTES, 'UTF-8'),
+                    'discount'                 => round(($gtm_p && $gtm_p['special'] !== false ? $gtm_p['price'] - $gtm_p['special'] : 0), 2),
+                    'index'                    => $gtm_idx,
+                    'item_id'                  => $cart_product['model'],
+                    'item_name'                => html_entity_decode($cart_product['name'], ENT_QUOTES, 'UTF-8'),
+                    'item_brand'               => $gtm_p ? html_entity_decode($gtm_p['manufacturer'] ?? '', ENT_QUOTES, 'UTF-8') : '',
+                    'item_category'            => $gtm_cats[0],
+                    'item_category2'           => $gtm_cats[1],
+                    'item_category3'           => $gtm_cats[2],
+                    'item_category4'           => $gtm_cats[3],
+                    'item_category5'           => $gtm_cats[4],
+                    'item_list_id'             => '',
+                    'item_list_name'           => '',
+                    'item_variant'             => !empty($cart_product['option']) ? implode(', ', array_column($cart_product['option'], 'value')) : '',
+                    'price'                    => $net_price,
+                    'quantity'                 => (int)$cart_product['quantity'],
+                );
+                $gtm_idx++;
+            }
+            $gtm_view_cart = array(
+                'event'     => 'view_cart',
+                'timestamp' => date('c'),
+                'ecommerce' => array(
+                    'currency' => $this->session->data['currency'] ?? $this->config->get('config_currency'),
+                    'value'    => round($gtm_cart_value, 2),
+                    'items'    => $gtm_cart_items,
+                ),
+            );
+            $data['gtm_view_cart'] = json_encode($gtm_view_cart, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            ]]></add>
+        </operation>
+    </file>
+
+    <!-- ============================================================
+         begin_checkout — checkout page
+         ============================================================ -->
+    <file path="catalog/controller/extension/quickcheckout/checkout.php">
+        <operation>
+            <search><![CDATA[$this->response->setOutput($this->load->view('checkout/checkout', $data));]]></search>
+            <add position="before"><![CDATA[
+            // GTM DataLayer - begin_checkout
+            $this->load->model('catalog/product');
+            $this->load->model('catalog/category');
+            $gtm_co_items = array();
+            $gtm_co_value = 0;
+            $gtm_co_idx   = 0;
+            $gtm_co_coupon = isset($this->session->data['coupon']) ? $this->session->data['coupon'] : '';
+            foreach ($this->cart->getProducts() as $cart_product) {
+                $gtm_p    = $this->model_catalog_product->getProduct($cart_product['product_id']);
+                $gtm_cats = array('', '', '', '', '');
+                $p_cats   = $this->model_catalog_product->getCategories($cart_product['product_id']);
+                foreach ($p_cats as $ci => $cat) {
+                    if ($ci < 5) {
+                        $cat_info = $this->model_catalog_category->getCategory($cat['category_id']);
+                        $gtm_cats[$ci] = $cat_info ? html_entity_decode($cat_info['name'], ENT_QUOTES, 'UTF-8') : '';
+                    }
+                }
+                $net_price      = round($cart_product['price'], 2);
+                $gtm_co_value  += $net_price * $cart_product['quantity'];
+                $item = array(
+                    'google_business_vertical' => 'retail',
+                    'affiliation'              => html_entity_decode($this->config->get('config_name'), ENT_QUOTES, 'UTF-8'),
+                    'coupon'                   => $gtm_co_coupon,
+                    'discount'                 => round(($gtm_p && $gtm_p['special'] !== false ? $gtm_p['price'] - $gtm_p['special'] : 0), 2),
+                    'index'                    => $gtm_co_idx,
+                    'item_id'                  => $cart_product['model'],
+                    'item_name'                => html_entity_decode($cart_product['name'], ENT_QUOTES, 'UTF-8'),
+                    'item_brand'               => $gtm_p ? html_entity_decode($gtm_p['manufacturer'] ?? '', ENT_QUOTES, 'UTF-8') : '',
+                    'item_category'            => $gtm_cats[0],
+                    'item_category2'           => $gtm_cats[1],
+                    'item_category3'           => $gtm_cats[2],
+                    'item_category4'           => $gtm_cats[3],
+                    'item_category5'           => $gtm_cats[4],
+                    'item_list_id'             => '',
+                    'item_list_name'           => '',
+                    'item_variant'             => !empty($cart_product['option']) ? implode(', ', array_column($cart_product['option'], 'value')) : '',
+                    'price'                    => $net_price,
+                    'quantity'                 => (int)$cart_product['quantity'],
+                );
+                $gtm_co_items[] = $item;
+                $gtm_co_idx++;
+            }
+            $gtm_begin_checkout = array(
+                'event'     => 'begin_checkout',
+                'timestamp' => date('c'),
+                'ecommerce' => array(
+                    'currency' => $this->session->data['currency'] ?? $this->config->get('config_currency'),
+                    'value'    => round($gtm_co_value, 2),
+                    'coupon'   => $gtm_co_coupon,
+                    'items'    => $gtm_co_items,
+                ),
+            );
+            $data['gtm_begin_checkout'] = json_encode($gtm_begin_checkout, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            ]]></add>
+        </operation>
+    </file>
+
+    <!-- ============================================================
+         gtm_purchase — confirm page
+         ============================================================ -->
+    <file path="catalog/controller/extension/quickcheckout/confirm.php">
+        <operation>
+            <search><![CDATA[$this->response->setOutput($this->load->view('extension/quickcheckout/confirm', $data));]]></search>
+            <add position="before"><![CDATA[
+            // GTM DataLayer - Purchase Event
+            $gtm_data = array();
+
+            if (isset($this->session->data['order_id'])) {
+                $order_id = $this->session->data['order_id'];
+                $this->load->model('checkout/order');
+                $order_info = $this->model_checkout_order->getOrder($order_id);
+
+                if ($order_info) {
+                    $this->load->model('catalog/product');
+
+                    $order_products = $this->model_checkout_order->getOrderProducts($order_id);
+                    $order_totals   = $this->model_checkout_order->getOrderTotals($order_id);
+
+                    // Extract shipping (net) and tax from order totals
+                    $shipping_net = 0;
+                    $tax_total    = 0;
+                    $coupon_code  = '';
+
+                    foreach ($order_totals as $total) {
+                        if ($total['code'] === 'shipping') {
+                            // Convert gross shipping to net
+                            $shipping_net = $total['value'] / (1 + ($order_info['shipping_tax'] ?? 0) / 100);
+                            $shipping_net = round($shipping_net, 2);
+                        }
+                        if ($total['code'] === 'tax') {
+                            $tax_total = round($total['value'], 2);
+                        }
+                        if ($total['code'] === 'coupon') {
+                            // coupon title is usually "Coupon (CODE)" – extract just the code
+                            preg_match('/\(([^)]+)\)/', $total['title'], $matches);
+                            $coupon_code = !empty($matches[1]) ? $matches[1] : $total['title'];
+                        }
+                    }
+
+                    // Build items array and sum net value
+                    $items     = array();
+                    $net_value = 0;
+                    $index     = 0;
+
+                    foreach ($order_products as $product) {
+                        $product_info = $this->model_catalog_product->getProduct($product['product_id']);
+
+                        // Build category hierarchy
+                        $categories = array('', '', '', '', '');
+                        if ($product_info) {
+                            $this->load->model('catalog/category');
+                            $product_categories = $this->model_catalog_product->getCategories($product['product_id']);
+                            foreach ($product_categories as $ci => $cat) {
+                                if ($ci < 5) {
+                                    $cat_info = $this->model_catalog_category->getCategory($cat['category_id']);
+                                    $categories[$ci] = $cat_info ? $cat_info['name'] : '';
+                                }
+                            }
+                        }
+
+                        // Net unit price (tax excluded)
+                        $net_price  = round($product['price'], 2); // OC stores net price
+                        $net_value += $net_price * $product['quantity'];
+
+                        // Discount per unit (total discount / quantity)
+                        $discount = 0;
+                        if (!empty($product['reward'])) {
+                            $discount = 0; // reward points — skip
+                        }
+
+                        $item = array(
+                            'google_business_vertical' => 'retail',
+                            'affiliation'              => html_entity_decode($order_info['store_name'], ENT_QUOTES, 'UTF-8'),
+                            'discount'                 => $discount,
+                            'index'                    => $index,
+                            'item_id'                  => $product['model'],
+                            'item_name'                => html_entity_decode($product['name'], ENT_QUOTES, 'UTF-8'),
+                            'item_brand'               => $product_info ? html_entity_decode($product_info['manufacturer'] ?? '', ENT_QUOTES, 'UTF-8') : '',
+                            'item_category'            => $categories[0],
+                            'item_category2'           => $categories[1],
+                            'item_category3'           => $categories[2],
+                            'item_category4'           => $categories[3],
+                            'item_category5'           => $categories[4],
+                            'item_list_id'             => '',
+                            'item_list_name'           => '',
+                            'item_variant'             => $product['option'] ? implode(', ', array_column($product['option'], 'value')) : '',
+                            'price'                    => $net_price,
+                            'quantity'                 => (int)$product['quantity'],
+                        );
+
+                        if ($coupon_code) {
+                            $item['coupon'] = $coupon_code;
+                        }
+
+                        $items[] = $item;
+                        $index++;
+                    }
+
+                    // User data
+                    $user_data = array(
+                        'email_address'        => $order_info['email'],
+                        'hashed_email_address' => hash('sha256', strtolower(trim($order_info['email']))),
+                        'phone'                => $order_info['telephone'],
+                        'hashed_phone'         => hash('sha256', preg_replace('/\D/', '', $order_info['telephone'])),
+                        'address'              => array(
+                            'first_name'  => html_entity_decode($order_info['payment_firstname'], ENT_QUOTES, 'UTF-8'),
+                            'last_name'   => html_entity_decode($order_info['payment_lastname'], ENT_QUOTES, 'UTF-8'),
+                            'street'      => html_entity_decode($order_info['payment_address_1'], ENT_QUOTES, 'UTF-8'),
+                            'city'        => html_entity_decode($order_info['payment_city'], ENT_QUOTES, 'UTF-8'),
+                            'postal_code' => $order_info['payment_postcode'],
+                        ),
+                    );
+
+                    $gtm_purchase = array(
+                        'event'            => 'purchase',
+                        'timestamp'        => date('c'),
+                        'user_data'        => $user_data,
+                        'user_id'          => (int)$order_info['customer_id'],
+                        'user_logged_in'   => (bool)$order_info['customer_id'],
+                        'ecommerce'        => array(
+                            'transaction_id' => (string)$order_id,
+                            'currency'       => $order_info['currency_code'],
+                            'value'          => round($net_value, 2),
+                            'tax'            => $tax_total,
+                            'shipping'       => $shipping_net,
+                            'coupon'         => $coupon_code,
+                            'items'          => $items,
+                        ),
+                    );
+
+                    $gtm_data = $gtm_purchase;
+                }
+            }
+
+            $data['gtm_purchase_data'] = !empty($gtm_data) ? json_encode($gtm_data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '';
+            ]]></add>
+        </operation>
+    </file>
+
+</modification>
